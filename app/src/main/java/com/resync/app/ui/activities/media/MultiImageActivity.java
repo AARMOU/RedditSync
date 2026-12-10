@@ -198,7 +198,16 @@ public class MultiImageActivity extends AbstractImageActivity {
             if (MultiImageActivity.this.getActivity() == null) {
                 return;
             }
-            MultiImageActivity.this.showLoadError();
+            String code;
+            if (volleyError != null && volleyError.networkResponse != null) {
+                code = "HTTP " + volleyError.networkResponse.statusCode;
+            } else if (volleyError != null && "GALLERY_PARSE".equals(volleyError.getMessage())) {
+                code = "PARSE";
+            } else {
+                code = volleyError == null ? "UNKNOWN" : volleyError.getClass().getSimpleName();
+            }
+            android.util.Log.w("ReSyncGallery", "Album request failed: " + code);
+            MultiImageActivity.this.showErrorAndFinish("Reddit album error: " + code);
         }
     }
 
@@ -413,6 +422,19 @@ public class MultiImageActivity extends AbstractImageActivity {
         if (TextUtils.isEmpty(getContentUrl())) {
             return;
         }
+        if (LinkTypeHelper.isGallery(getContentUrl())) {
+            Gallery cached = com.resync.app.net.oauth.RedditGalleryCache.get(getContentUrl());
+            if (cached != null) {
+                android.util.Log.i("ReSyncGallery", "Opening gallery from feed metadata: " + cached.urls.length + " items");
+                applyGallery(cached);
+                setupPager();
+            } else {
+                android.util.Log.i("ReSyncGallery", "No feed metadata; requesting post");
+                OAuthRequestManager.sendWithAppContext(new OAuthGalleryRequest(getContentUrl(),
+                        new OAuthGalleryListener(), new OAuthGalleryErrorListener()));
+            }
+            return;
+        }
         if (LinkTypeHelper.isTumblr(getContentUrl())) {
             RedditApplication.thirdPartyRequestQueue.add(new TumblrRequest(getContentUrl(), new TumblrGalleryListener(), new TumblrGalleryErrorListener()));
             return;
@@ -422,13 +444,8 @@ public class MultiImageActivity extends AbstractImageActivity {
             return;
         }
         if (!ImgurImageHelper.isMultiImage(getContentUrl())) {
-            if (LinkTypeHelper.isGallery(getContentUrl())) {
-                OAuthRequestManager.sendWithAppContext(new OAuthGalleryRequest(getContentUrl(), new OAuthGalleryListener(), new OAuthGalleryErrorListener()));
-                return;
-            } else {
-                ImgurGalleryHelper.load(getContentUrl(), new ImgurGalleryListener(), new ImgurGalleryErrorListener());
-                return;
-            }
+            ImgurGalleryHelper.load(getContentUrl(), new ImgurGalleryListener(), new ImgurGalleryErrorListener());
+            return;
         }
         String[] imageIds = ImgurImageHelper.getImageIds(getContentUrl());
         Gallery gallery = new Gallery(imageIds.length);

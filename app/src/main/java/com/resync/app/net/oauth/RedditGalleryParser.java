@@ -15,6 +15,12 @@ final class RedditGalleryParser {
                 ? new JSONArray(body).getJSONObject(0) : new JSONObject(body);
         JSONObject post = listing.getJSONObject("data").getJSONArray("children")
                 .getJSONObject(0).getJSONObject("data");
+        Gallery gallery = parsePost(post);
+        gallery.position = Math.max(0, Math.min(listing.optInt("position", 0), gallery.urls.length - 1));
+        return gallery;
+    }
+
+    static Gallery parsePost(JSONObject post) throws JSONException {
         // Gallery crossposts may expose the original post's media only.
         if (post.optJSONObject("gallery_data") == null) {
             JSONArray parents = post.optJSONArray("crosspost_parent_list");
@@ -49,8 +55,7 @@ final class RedditGalleryParser {
         gallery.urls = urls.toArray(new String[0]);
         gallery.thumbnails = thumbs.toArray(new String[0]);
         gallery.captions = captions.toArray(new String[0]);
-        // Read position from the already-normalized listing, never reparse the raw array as an object.
-        gallery.position = Math.max(0, Math.min(listing.optInt("position", 0), urls.size() - 1));
+        gallery.position = 0;
         return gallery;
     }
 

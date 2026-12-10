@@ -160,6 +160,7 @@ public final class AccountSingleton {
             Logger.verbose(TAG, "Updating session skipped!");
             return;
         }
+        com.resync.app.net.oauth.RedditGalleryCache.clear();
         String str3 = TAG;
         Logger.verbose(str3, "Updating session!");
         SharedPreferences.Editor editorEdit = PreferencesHelper.getDefaultPrefs("AccountSingleton: update session").edit();

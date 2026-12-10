@@ -21,12 +21,11 @@ import com.resync.app.util.links.LinkHandler;
 public class OAuthGalleryRequest extends RedditRequest<Gallery> {
     public OAuthGalleryRequest(String str, Response.Listener<Gallery> listener, Response.ErrorListener errorListener) {
         super(RedditApplication.getAppContext(), 0, buildUrl(str), listener, errorListener);
-        setShouldCache(true);
+        setShouldCache(false);
     }
 
     public static String buildUrl(String str) {
-        android.net.Uri uri = android.net.Uri.parse(str);
-        String id = LinkHandler.getCommentsId(uri.getPath() == null ? str : uri.getPath());
+        String id = RedditGalleryCache.postId(str);
         if (id == null || !id.matches("[a-z0-9]+")) {
             throw new IllegalArgumentException("Invalid Reddit gallery ID");
         }
@@ -39,8 +38,8 @@ public class OAuthGalleryRequest extends RedditRequest<Gallery> {
             Gallery gallery = RedditGalleryParser.parse(new String(networkResponse.data, java.nio.charset.StandardCharsets.UTF_8));
             return Response.success(gallery, CustomHttpHeaderParser.parseCacheEntry(networkResponse, DateUtils.MILLIS_PER_HOUR));
         } catch (Exception e) {
-            Logger.logException(e);
-            return Response.error(new VolleyError("Could not load gallery"));
+            android.util.Log.w("ReSyncGallery", "Gallery response parse failed: " + e.getClass().getSimpleName());
+            return Response.error(new VolleyError("GALLERY_PARSE"));
         }
     }
 }

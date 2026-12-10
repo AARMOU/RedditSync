@@ -235,7 +235,7 @@ public final class LinkTypeHelper {
     }
 
     public static boolean isGallery(String str) {
-        return !TextUtils.isEmpty(str) && StringUtils.containsIgnoreCase(str, "https://www.reddit.com/r/") && StringUtils.endsWithIgnoreCase(str, "?is_gallery=true");
+        return com.resync.app.net.oauth.RedditGalleryCache.isGalleryLink(str);
     }
 
     public static boolean isRedditImage(String str) {

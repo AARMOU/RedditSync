@@ -360,6 +360,7 @@ public abstract class PostParserHelper {
 
                 int var13 = SyncTypeHelper.resolveSyncType(var2, var1);
                 if (var1 == 3) {
+                    com.resync.app.net.oauth.RedditGalleryCache.rememberPost(var2);
                     var26.put("thumbnail", PostThumbnailHelper.getThumbnail(var2));
                 }
 
