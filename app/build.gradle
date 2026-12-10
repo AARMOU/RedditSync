@@ -10,8 +10,8 @@ android {
         applicationId "com.resync.app"
         minSdk 23
         targetSdk 35
-        versionCode 24003
-        versionName "1.0.3"
+        versionCode 24004
+        versionName "1.0.4-repair2"
         multiDexEnabled true
     }
 
@@ -55,6 +55,8 @@ android {
 // The dex-keyed JADX mapping made the app call these by their real class+method names, so the
 // app source binds against the Maven APIs directly.
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
     implementation 'androidx.multidex:multidex:2.0.1'
 
     // --- AndroidX ---
