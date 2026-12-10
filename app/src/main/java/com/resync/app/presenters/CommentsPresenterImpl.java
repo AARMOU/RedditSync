@@ -736,8 +736,31 @@ public class CommentsPresenterImpl implements CommentsPresenter {
     }
 
     public void onLoadError(VolleyError volleyError) {
-        if (this.search) {
+        if (this.search || this.view == null) {
             return;
+        }
+        int status = volleyError != null && volleyError.networkResponse != null
+                ? volleyError.networkResponse.statusCode : -1;
+        if (com.resync.app.util.links.PublicCommentsLink.shouldOpen(
+                AccountSingleton.getInstance().isLoggedIn(), status)
+                && this.context instanceof android.app.Activity) {
+            android.app.Activity activity = (android.app.Activity) this.context;
+            String publicUrl = com.resync.app.util.links.PublicCommentsLink.build(
+                    this.postId, this.subreddit, this.commentId, this.sort);
+            if (publicUrl != null && !activity.isFinishing() && !activity.isDestroyed()
+                    && (!(activity instanceof BaseActivity) || !((BaseActivity) activity).isClosing())) {
+                // Leave the native error available on return; do not retry the forbidden API.
+                this.view.showError(volleyError);
+                try {
+                    activity.startActivity(com.resync.app.ui.activities.WebViewActivity
+                            .createPublicCommentsIntent(activity, publicUrl));
+                    android.util.Log.i("ReSyncComments", "Opened public web thread after anonymous HTTP 403");
+                    return;
+                } catch (RuntimeException e) {
+                    android.util.Log.w("ReSyncComments", "Could not open public thread", e);
+                    return;
+                }
+            }
         }
         this.view.showError(volleyError);
     }

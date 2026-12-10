@@ -44,6 +44,7 @@ public class WebViewFragment extends RedditFragment {
 
     /* JADX INFO: renamed from: s0, reason: collision with root package name */
     private boolean desktopMode;
+    private boolean publicComments;
 
     class SyncWebViewClient extends WebViewClient {
         SyncWebViewClient() {
@@ -61,6 +62,12 @@ public class WebViewFragment extends RedditFragment {
 
         @Override // android.webkit.WebViewClient
         public boolean shouldOverrideUrlLoading(WebView webView, String str) {
+            if (WebViewFragment.this.publicComments) {
+                // Let ordinary HTTPS pages load in the visible WebView. Do not hand
+                // app-install/deep-link intents back to ReSync or the Reddit app.
+                return !StringUtils.startsWithIgnoreCase(str, "https://")
+                        && !StringUtils.startsWithIgnoreCase(str, "http://");
+            }
             if (StringUtils.startsWithIgnoreCase(str, "blob:")) {
                 str = str.substring(5);
             }
@@ -214,9 +221,14 @@ public class WebViewFragment extends RedditFragment {
     }
 
     public static WebViewFragment newInstance(String str) {
+        return newInstance(str, false);
+    }
+
+    public static WebViewFragment newInstance(String str, boolean publicComments) {
         WebViewFragment webViewFragment = new WebViewFragment();
         Bundle bundle = new Bundle();
         bundle.putString("url", str);
+        bundle.putBoolean("public_comments", publicComments);
         webViewFragment.setArguments(bundle);
         return webViewFragment;
     }
@@ -288,6 +300,7 @@ public class WebViewFragment extends RedditFragment {
     @Override // androidx.fragment.app.Fragment
     public void onViewCreated(View view, Bundle bundle) {
         this.url = getArguments().getString("url");
+        this.publicComments = getArguments().getBoolean("public_comments", false);
         this.toolbar = (MaterialYouToolbar) view.findViewById(R.id.toolbar);
         this.mProgressBar.setProgressDrawable(ActionBarHelper.createScrimDrawable(getActivity()));
         try {
@@ -305,6 +318,13 @@ public class WebViewFragment extends RedditFragment {
         settings.setDatabaseEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setJavaScriptEnabled(true);
+        if (this.publicComments) {
+            settings.setAllowFileAccess(false);
+            settings.setAllowContentAccess(false);
+            settings.setAllowFileAccessFromFileURLs(false);
+            settings.setAllowUniversalAccessFromFileURLs(false);
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        }
         this.mWebView.setScrollBarStyle(0);
         settings.setDisplayZoomControls(false);
         registerForContextMenu(this.mWebView);
@@ -315,8 +335,10 @@ public class WebViewFragment extends RedditFragment {
         }
         this.mWebView.clearHistory();
         this.mWebView.clearFormData();
-        this.mWebView.clearCache(true);
-        CookieManager.getInstance().removeAllCookie();
+        if (!this.publicComments) {
+            this.mWebView.clearCache(true);
+            CookieManager.getInstance().removeAllCookie();
+        }
         this.mWebView.loadUrl(this.url);
     }
 }

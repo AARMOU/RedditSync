@@ -10,8 +10,8 @@ android {
         applicationId "com.resync.app"
         minSdk 23
         targetSdk 35
-        versionCode 24005
-        versionName "1.0.5-repair3"
+        versionCode 24006
+        versionName "1.0.6-comments"
         multiDexEnabled true
     }
 
