@@ -25,7 +25,12 @@ public class OAuthGalleryRequest extends RedditRequest<Gallery> {
     }
 
     public static String buildUrl(String str) {
-        return "https://oauth.reddit.com/api/info.json?id=t3_" + LinkHandler.getCommentsId(str.replace("?is_gallery=true", ""));
+        android.net.Uri uri = android.net.Uri.parse(str);
+        String id = LinkHandler.getCommentsId(uri.getPath() == null ? str : uri.getPath());
+        if (id == null || !id.matches("[a-z0-9]+")) {
+            throw new IllegalArgumentException("Invalid Reddit gallery ID");
+        }
+        return "https://oauth.reddit.com/comments/" + id + ".json?limit=1&depth=1";
     }
 
     @Override // com.android.volley.Request
@@ -33,7 +38,9 @@ public class OAuthGalleryRequest extends RedditRequest<Gallery> {
         try {
             String str = new String(networkResponse.data);
             Logger.verbose(str);
-            JSONObject jSONObject = new JSONObject(str).getJSONObject("data").getJSONArray("children").getJSONObject(0).getJSONObject("data");
+            JSONObject listing = str.trim().startsWith("[")
+                    ? new JSONArray(str).getJSONObject(0) : new JSONObject(str);
+            JSONObject jSONObject = listing.getJSONObject("data").getJSONArray("children").getJSONObject(0).getJSONObject("data");
             JSONObject jSONObject2 = jSONObject.getJSONObject("media_metadata");
             JSONArray jSONArray = jSONObject.getJSONObject("gallery_data").getJSONArray("items");
             Gallery gallery = new Gallery(jSONArray.length());

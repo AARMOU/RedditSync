@@ -65,7 +65,7 @@ public abstract class PostParserHelper {
                 var26.put("likes", PostValuehelper.parseBoolean(var2.optString("likes")));
                 var26.put("num_reports", var2.optInt("num_reports", 0));
                 var26.put("num_comments", var2.optInt("num_comments"));
-                if (var2.has("gildings")) {
+                if (var2.optJSONObject("gildings") != null) {
                     var26.put("gilded", var2.getJSONObject("gildings").optInt("gid_2"));
                     var26.put("silvered", var2.getJSONObject("gildings").optInt("gid_1"));
                     var26.put("platinumed", var2.getJSONObject("gildings").optInt("gid_3"));
@@ -89,14 +89,14 @@ public abstract class PostParserHelper {
                         for (int var51 = 0; var51 < var17.length(); var51++) {
                             JSONObject var22 = var17.getJSONObject(var51);
                             if (var22 != null) {
-                                JSONArray var20 = var22.getJSONArray("resized_static_icons");
+                                JSONArray var20 = var22.optJSONArray("resized_static_icons");
                                 if (var20 != null && !var20.toString().contains("external-preview") && var20.length() > 3) {
                                     String var167 = var20.getJSONObject(3).getString("url");
                                     if (StringUtils.isNotEmpty(var167)) {
                                         var18.add(WebsafeUtils.unescapeHtml(var167));
                                     }
                                 } else {
-                                    var20 = var22.getJSONArray("resized_icons");
+                                    var20 = var22.optJSONArray("resized_icons");
                                     if (var20 != null && var20.length() > 3) {
                                         String var166 = var20.getJSONObject(3).getString("url");
                                         if (StringUtils.isNotEmpty(var166)) {

@@ -25,6 +25,8 @@ import com.resync.app.net.RedditRequest;
 /* JADX INFO: compiled from: OAuthCommentsMoreRequest.java */
 /* JADX INFO: loaded from: classes.dex */
 public class OAuthCommentsMoreRequest extends RedditRequest<Void> {
+    private final String parentFullname;
+    private final String wantedIds;
     private final String listKey;
 
     private final String fullname;
@@ -64,25 +66,74 @@ public class OAuthCommentsMoreRequest extends RedditRequest<Void> {
         }
     }
 
-    public OAuthCommentsMoreRequest(Context context, String str, String str2, String str3, String str4, int position, int page, String str5, Response.Listener<Void> listener, Response.ErrorListener errorListener) {
-        super(context, 1, SettingsSingleton.getOauthUrl(context) + "api/morechildren?always_show_media=1&profile_img=true", listener, errorListener);
+    public OAuthCommentsMoreRequest(Context context, String str, String str2, String str3, String str4, int position, int page, String str5, String parent, Response.Listener<Void> listener, Response.ErrorListener errorListener) {
+        super(context, 0, subtreeUrl(context, str2, parent, str5), listener, errorListener);
+        this.parentFullname = parent != null && parent.matches("t[13]_[a-z0-9]+") ? parent : "t3_" + str2;
+        this.wantedIds = str4 == null ? "" : str4;
         this.authorFullnames = new ArrayList<>();
         this.listKey = str;
         this.fullname = str3;
         this.position = position;
         this.page = page;
-        HashMap map = new HashMap();
-        this.params = map;
-        map.put("link_id", "t3_" + str2);
-        this.params.put("children", str4);
-        this.params.put("api_type", "json");
-        if (StringUtils.isNotEmpty(str5)) {
-            this.params.put("sort", str5.toLowerCase(Locale.ENGLISH));
+
+    }
+
+    private static String subtreeUrl(Context context, String link, String parent, String sort) {
+        if (link == null || !link.matches("[a-z0-9]+")) {
+            throw new IllegalArgumentException("Invalid Reddit post ID");
         }
-        Logger.verbose("SUGGESTED: " + str5);
-        Logger.verbose("t3_" + str2);
-        Logger.verbose(str4);
-        Logger.verbose("Sort: " + str5);
+        StringBuilder url = new StringBuilder(SettingsSingleton.getOauthUrl(context))
+                .append("comments/").append(link);
+        boolean nested = parent != null && parent.matches("t1_[a-z0-9]+");
+        if (nested) url.append("/_/").append(parent.substring(3));
+        url.append(".json?always_show_media=1&profile_img=true&limit=500&depth=")
+                .append(nested ? 10 : 3);
+        if (sort != null) {
+            String name = sort.toLowerCase(Locale.ENGLISH).replace("&", "");
+            if (name.matches("confidence|best|top|new|controversial|old|random|qa|live")) {
+                url.append("&sort=").append(name);
+            }
+        }
+        return url.toString();
+    }
+
+    private JSONArray requestedThings(String body) throws org.json.JSONException {
+        JSONArray top = new JSONArray(body).getJSONObject(1).getJSONObject("data").getJSONArray("children");
+        JSONArray output = new JSONArray();
+        java.util.Set<String> wanted = new java.util.HashSet<>(java.util.Arrays.asList(wantedIds.split(",")));
+        java.util.Set<String> included = new java.util.HashSet<>();
+        included.add(parentFullname);
+        collect(top, wanted, included, output, 0);
+        return output;
+    }
+
+    private void collect(JSONArray children, java.util.Set<String> wanted,
+            java.util.Set<String> included, JSONArray output, int depth) throws org.json.JSONException {
+        if (depth > 50) return;
+        for (int i = 0; i < children.length(); i++) {
+            JSONObject item = children.optJSONObject(i);
+            if (item == null) continue;
+            JSONObject data = item.optJSONObject("data");
+            if (data == null) continue;
+            String parent = data.optString("parent_id");
+            String kind = item.optString("kind");
+            boolean descendant = included.contains(parent) && !parentFullname.equals(parent);
+            if ("t1".equals(kind)) {
+                JSONObject replies = data.optJSONObject("replies");
+                String id = data.optString("id");
+                if (id.matches("[a-z0-9]+") && (descendant || (included.contains(parent) && wanted.contains(id)))
+                        && included.add("t1_" + id)) {
+                    data.put("replies", "");
+                    output.put(item);
+                }
+                if (replies != null && replies.optJSONObject("data") != null) {
+                    JSONArray sub = replies.optJSONObject("data").optJSONArray("children");
+                    if (sub != null) collect(sub, wanted, included, output, depth + 1);
+                }
+            } else if ("more".equals(kind) && descendant) {
+                output.put(item);
+            }
+        }
     }
 
     @Override // com.resync.app.net.RedditRequest, com.android.volley.Request
@@ -104,7 +155,10 @@ public class OAuthCommentsMoreRequest extends RedditRequest<Void> {
         try {
             String str = new String(networkResponse.data);
             Logger.verbose(str);
-            JSONArray jSONArray = new JSONObject(str).getJSONObject("json").getJSONObject("data").getJSONArray("things");
+            JSONArray jSONArray = requestedThings(str);
+            if (jSONArray.length() == 0) {
+                Logger.verbose("ReSyncRepair", "No requested comments in the returned subtree (bounded Reddit listing)");
+            }
             int length = jSONArray.length();
             ArrayList<ContentValues> arrayList = new ArrayList();
             int thingIndex = 0;

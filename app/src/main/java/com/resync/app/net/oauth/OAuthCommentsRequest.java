@@ -125,6 +125,13 @@ public class OAuthCommentsRequest extends RedditRequest<Void> {
         }
     }
 
+    @Override
+    public VolleyError parseNetworkError(VolleyError error) {
+        Logger.verbose("ReSyncRepair", "Initial comments HTTP status: "
+                + (error != null && error.networkResponse != null ? error.networkResponse.statusCode : -1));
+        return super.parseNetworkError(error);
+    }
+
     @Override // com.android.volley.Request
     public Response<Void> parseNetworkResponse(NetworkResponse networkResponse) {
         ArrayList topLevelIndices;
@@ -209,7 +216,9 @@ public class OAuthCommentsRequest extends RedditRequest<Void> {
             long jCurrentTimeMillis4 = System.currentTimeMillis();
             Logger.verbose("Network time: " + networkResponse.networkTimeMs + "\nParsing time: " + (jCurrentTimeMillis2 - jCurrentTimeMillis) + "\nInsertion time: " + (jCurrentTimeMillis4 - jCurrentTimeMillis3) + "\nTotal time: " + (jCurrentTimeMillis4 - jCurrentTimeMillis));
             return Response.success(null, HttpHeaderParser.parseCacheHeaders(networkResponse));
-        } catch (JSONException e) {
+        } catch (JSONException | RuntimeException e) {
+            Logger.verbose("ReSyncRepair", "Initial comments parse/storage failure: " + e.getClass().getSimpleName());
+            Logger.logException(e);
             return Response.error(new ParseError(e));
         }
     }
