@@ -17,7 +17,7 @@ public final class RedditGalleryCache {
     private static final int MAX_ENTRIES = 200;
     private static final long MAX_AGE_MS = 15 * 60 * 1000L;
     private static final Map<String, Entry> CACHE = new LinkedHashMap<String, Entry>(32, 0.75f, true) {
-        @Override protected boolean removeEldestEntry(Map.Entry<String, Entry> e) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, RedditGalleryCache.Entry> e) {
             return size() > MAX_ENTRIES;
         }
     };
