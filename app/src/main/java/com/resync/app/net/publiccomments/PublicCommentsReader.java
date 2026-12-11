@@ -38,8 +38,15 @@ public final class PublicCommentsReader {
     private WebView reader;
     private volatile boolean cancelled;
     private boolean reading;
-    private int attempts;
-    private final Runnable timeout = () -> fail("public page timed out");
+    private String stage = "navigation not started";
+    private final Runnable poll = this::snapshot;
+    private final Runnable timeout = () -> fail("public page timed out (" + stage + ")");
+
+    private void schedulePoll() {
+        if (cancelled || reader == null) return;
+        main.removeCallbacks(poll);
+        main.postDelayed(poll, 750L);
+    }
     public PublicCommentsReader(Activity activity,String url,String postId,String focus,String subreddit,Post header,Callback callback) {
         this.activity=activity; this.url=url; this.postId=postId; this.focus=focus; this.subreddit=subreddit; this.header=header; this.callback=callback;
     }
@@ -65,10 +72,19 @@ public final class PublicCommentsReader {
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
             reader.setWebViewClient(new WebViewClient() {
                 @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request) {
-                    return request.isForMainFrame() && !threadUrl(request.getUrl().toString());
+                    if (!request.isForMainFrame()) return false;
+                    return rejectNavigation(request.getUrl().toString());
                 }
                 @Override public boolean shouldOverrideUrlLoading(WebView view,String next) {
-                    return !threadUrl(next);
+                    return rejectNavigation(next);
+                }
+                @Override public void onPageStarted(WebView view, String loaded, android.graphics.Bitmap favicon) {
+                    stage = "navigation started";
+                    schedulePoll();
+                }
+                @Override public void onPageCommitVisible(WebView view, String loaded) {
+                    stage = "page committed";
+                    schedulePoll();
                 }
                 @Override public void onReceivedHttpError(WebView view,WebResourceRequest req,WebResourceResponse response) {
                     if(req.isForMainFrame()) fail("public page HTTP " + response.getStatusCode());
@@ -77,35 +93,57 @@ public final class PublicCommentsReader {
                     if(req.isForMainFrame()) fail("public page network error");
                 }
                 @Override public void onPageFinished(WebView view,String loaded) {
-                    if (!cancelled && !reading && threadUrl(loaded)) snapshot();
+                    if (!cancelled && threadUrl(loaded)) schedulePoll();
                 }
             });
-            main.postDelayed(timeout,25000L);
+            main.postDelayed(timeout,35000L);
             reader.loadUrl(url);
+            // Do not wait for all of Reddit's scripts/images or onPageFinished.
+            schedulePoll();
         } catch (RuntimeException e) { fail("public page could not start"); }
     }
+    private boolean rejectNavigation(String next) {
+        if (threadUrl(next)) return false;
+        // Do not follow login, unrelated, or access-control redirects.
+        main.post(() -> fail("public page redirected away from requested thread"));
+        return true;
+    }
+
     private void snapshot() {
-        if (cancelled || reader == null || reading) return;
-        reading=true;
-        reader.evaluateJavascript("(function(){var p=document.querySelector('shreddit-post');"
-                + "if(!p)return null;var n=document.querySelector('shreddit-comment');"
-                + "if(!n&&p.getAttribute('comment-count')!=='0')return null;"
-                + "var h=document.documentElement.outerHTML;return h.length<=6000000?h:null;})()", value -> {
-            if (cancelled) return;
-            reading=false;
+        if (cancelled || reader == null) return;
+        if (reading) return; // Callback schedules the next poll; watchdog handles a stalled callback.
+        if (!threadUrl(reader.getUrl())) {
+            stage = "waiting for thread URL";
+            schedulePoll();
+            return;
+        }
+        reading = true;
+        stage = "waiting for page script";
+        reader.evaluateJavascript(PublicPageSnapshot.script(postId), value -> {
+            if (cancelled || reader == null) return;
+            reading = false;
             try {
-                Object decoded=new JSONTokener(value == null ? "null" : value).nextValue();
-                if (decoded instanceof String && !((String)decoded).isEmpty()) {
-                    String html=(String)decoded;
-                    dispose();
-                    new Thread(() -> save(html),"resync-public-comments").start();
-                    return;
+                Object decoded = new JSONTokener(value == null ? "null" : value).nextValue();
+                if (decoded instanceof org.json.JSONObject) {
+                    org.json.JSONObject result = (org.json.JSONObject)decoded;
+                    stage = result.optString("stage", "unknown page state");
+                    String html = result.optString("html", "");
+                    if (!html.isEmpty()) {
+                        android.util.Log.i("ReSyncComments", "Public thread snapshot acquired");
+                        dispose();
+                        new Thread(() -> save(html), "resync-public-comments").start();
+                        return;
+                    }
+                } else {
+                    stage = "waiting for document";
                 }
-            } catch (Exception ignored) {}
-            if (++attempts < 12) main.postDelayed(this::snapshot,800L);
-            else fail("public comment markup unavailable");
+            } catch (Exception e) {
+                stage = "snapshot response invalid";
+            }
+            schedulePoll();
         });
     }
+
     private void save(String html) {
         try {
             PublicCommentParser.ThreadData data=PublicCommentParser.parse(html,postId,subreddit,focus);
@@ -147,6 +185,7 @@ public final class PublicCommentsReader {
     }
     private void dispose() {
         main.removeCallbacks(timeout);
+        main.removeCallbacks(poll);
         if(reader!=null) {
             WebView old=reader; reader=null; old.stopLoading(); old.setWebViewClient(new WebViewClient()); old.destroy();
         }
