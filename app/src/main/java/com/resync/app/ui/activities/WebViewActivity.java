@@ -47,12 +47,6 @@ public class WebViewActivity extends BaseMaterialDragActivity implements Toolbar
         return intent;
     }
 
-    public static Intent createPublicCommentsIntent(Context context, String url) {
-        Intent intent = createIntent(context, url);
-        intent.putExtra("public_comments", true);
-        return intent;
-    }
-
     @Override // com.resync.app.widgets.drag.DragActivity
     public int getDragLayoutRes() {
         return R.layout.activity_base_no_toolbar;
@@ -68,8 +62,7 @@ public class WebViewActivity extends BaseMaterialDragActivity implements Toolbar
         super.onCreate(bundle);
         if (bundle == null) {
             String stringExtra = getIntent().getStringExtra("url");
-            FragmentHelper.replaceFragment(this, WebViewFragment.newInstance(stringExtra,
-                    getIntent().getBooleanExtra("public_comments", false)), R.id.content_wrapper);
+            FragmentHelper.replaceFragment(this, WebViewFragment.newInstance(stringExtra), R.id.content_wrapper);
             if (getIntent().getBooleanExtra("linker_error", false)) {
                 AlertDialogHelper.newBuilder(getContext()).setTitle("We seem to have a slight problem here...").setMessage("Sync is set to open this type of link on a system level but you've also set Sync to open these links externally in-app.\n\nYou can either ignore this error message or let Sync fix this for you.").setPositiveButton("Fix", new FixClickListener(stringExtra)).setNegativeButton("Ignore", null).create().show();
             }

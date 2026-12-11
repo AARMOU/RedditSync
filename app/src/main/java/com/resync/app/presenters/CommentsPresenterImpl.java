@@ -93,6 +93,7 @@ public class CommentsPresenterImpl implements CommentsPresenter {
 
     private Cursor cursor;
     OAuthCommentsRequest commentsRequest;
+    private com.resync.app.net.publiccomments.PublicCommentsReader publicCommentsReader;
 
     OAuthCommentsMoreRequest moreRequest;
     long lastLinkClickTime;
@@ -458,6 +459,10 @@ public class CommentsPresenterImpl implements CommentsPresenter {
     }
 
     public void cancelAllRequests() {
+        if (this.publicCommentsReader != null) {
+            this.publicCommentsReader.cancel();
+            this.publicCommentsReader = null;
+        }
         if (this.commentsRequest != null) {
             Logger.verbose("CommentsPresenterImpl", "Cancelling comments request");
             this.commentsRequest.cancel();
@@ -627,6 +632,10 @@ public class CommentsPresenterImpl implements CommentsPresenter {
             this.view.showOffline();
             return;
         }
+        if (this.publicCommentsReader != null) {
+            this.publicCommentsReader.cancel();
+            this.publicCommentsReader = null;
+        }
         setLoading(true);
         OAuthCommentsRequest oAuthCommentsRequest = new OAuthCommentsRequest(this.context, this.postId, this.subreddit, this.commentId, this.sort, refresh, wasCached, this.continueInstance, new CommentsResponseListener(wasCached), new CommentsErrorListener());
         this.commentsRequest = oAuthCommentsRequest;
@@ -736,30 +745,45 @@ public class CommentsPresenterImpl implements CommentsPresenter {
     }
 
     public void onLoadError(VolleyError volleyError) {
-        if (this.search || this.view == null) {
-            return;
-        }
+        if (this.search || this.view == null) return;
         int status = volleyError != null && volleyError.networkResponse != null
                 ? volleyError.networkResponse.statusCode : -1;
+        String publicUrl = com.resync.app.util.links.PublicCommentsLink.build(
+                this.postId, this.subreddit, this.commentId, this.sort);
         if (com.resync.app.util.links.PublicCommentsLink.shouldOpen(
                 AccountSingleton.getInstance().isLoggedIn(), status)
-                && this.context instanceof android.app.Activity) {
+                && publicUrl != null && this.context instanceof android.app.Activity) {
             android.app.Activity activity = (android.app.Activity) this.context;
-            String publicUrl = com.resync.app.util.links.PublicCommentsLink.build(
-                    this.postId, this.subreddit, this.commentId, this.sort);
-            if (publicUrl != null && !activity.isFinishing() && !activity.isDestroyed()
+            if (!activity.isFinishing() && !activity.isDestroyed()
                     && (!(activity instanceof BaseActivity) || !((BaseActivity) activity).isClosing())) {
-                // Leave the native error available on return; do not retry the forbidden API.
-                this.view.showError(volleyError);
-                try {
-                    activity.startActivity(com.resync.app.ui.activities.WebViewActivity
-                            .createPublicCommentsIntent(activity, publicUrl));
-                    android.util.Log.i("ReSyncComments", "Opened public web thread after anonymous HTTP 403");
-                    return;
-                } catch (RuntimeException e) {
-                    android.util.Log.w("ReSyncComments", "Could not open public thread", e);
-                    return;
-                }
+                if (this.publicCommentsReader != null) this.publicCommentsReader.cancel();
+                setLoading(true);
+                final String expectedPost = this.postId;
+                final String expectedComment = this.commentId;
+                final com.resync.app.model.Post header = getPost();
+                this.publicCommentsReader = new com.resync.app.net.publiccomments.PublicCommentsReader(
+                        activity, publicUrl, expectedPost, expectedComment, this.subreddit, header,
+                        new com.resync.app.net.publiccomments.PublicCommentsReader.Callback() {
+                            @Override public void onSuccess(int loaded, int total) {
+                                publicCommentsReader = null;
+                                if (view == null || activity.isFinishing() || activity.isDestroyed()
+                                        || !java.util.Objects.equals(postId, expectedPost)
+                                        || !java.util.Objects.equals(commentId, expectedComment)) return;
+                                new CommentsResponseListener(false).onResponse(null);
+                                if (total > loaded) StaticToast.showWithContext(context,
+                                        "Loaded " + loaded + " public comments; more replies may be unavailable");
+                            }
+                            @Override public void onError(String reason) {
+                                publicCommentsReader = null;
+                                if (view == null || activity.isFinishing() || activity.isDestroyed()) return;
+                                android.util.Log.w("ReSyncComments", reason);
+                                setLoading(false);
+                                view.showError(volleyError);
+                                StaticToast.showWithContext(context, "Native public comments: " + reason);
+                            }
+                        });
+                this.publicCommentsReader.start();
+                return;
             }
         }
         this.view.showError(volleyError);
@@ -950,7 +974,7 @@ public class CommentsPresenterImpl implements CommentsPresenter {
 
     @Override // com.resync.app.presenters.CommentsPresenter
     public boolean isLoading() {
-        return this.commentsRequest != null;
+        return this.commentsRequest != null || this.publicCommentsReader != null;
     }
 
     @Override // com.resync.app.presenters.CommentsPresenter
