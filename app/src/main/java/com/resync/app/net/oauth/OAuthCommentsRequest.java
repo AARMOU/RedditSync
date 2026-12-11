@@ -127,7 +127,7 @@ public class OAuthCommentsRequest extends RedditRequest<Void> {
 
     @Override
     public VolleyError parseNetworkError(VolleyError error) {
-        Logger.verbose("ReSyncRepair", "Initial comments HTTP status: "
+        android.util.Log.w("ReSyncComments", "Initial comments HTTP status: "
                 + (error != null && error.networkResponse != null ? error.networkResponse.statusCode : -1));
         return super.parseNetworkError(error);
     }

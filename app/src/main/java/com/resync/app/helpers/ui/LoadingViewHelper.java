@@ -285,6 +285,10 @@ public class LoadingViewHelper {
         if (swipeRefreshLayout != null) {
             swipeRefreshLayout.setRefreshing(false);
         }
+        if (volleyError instanceof com.resync.app.net.publiccomments.PublicCommentsError) {
+            showSnackbar(volleyError.getMessage(), R.string.common_retry, this.retryListener, null);
+            return;
+        }
         if (volleyError instanceof RateLimitedError) {
             showSnackbar("You are being rate limited by Reddit", R.string.common_help, new RateLimitRetryListener(), new RateLimitRunnable());
             return;

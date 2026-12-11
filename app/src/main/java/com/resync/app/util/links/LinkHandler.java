@@ -407,12 +407,8 @@ public class LinkHandler {
     }
 
     public static String getCommentsCommentId(String str) {
-        if (!TextUtils.isEmpty(str)) {
-            str = str.replaceAll("#", "");
-        }
-        if (str.endsWith("?")) {
-            str = str.substring(0, str.length() - 1);
-        }
+        str = PublicCommentsLink.stripQueryAndFragment(str);
+        if (TextUtils.isEmpty(str)) return null;
         try {
             if (!str.contains("/comments/")) {
                 return null;
@@ -442,8 +438,10 @@ public class LinkHandler {
 
     public static String getCommentsId(String str) {
         try {
-            if (str.contains("/comments")) {
-                return str.split("/comments/")[1].split("/")[0];
+            if (str == null) return null;
+            str = PublicCommentsLink.stripQueryAndFragment(str);
+            if (str.contains("/comments/")) {
+                return PublicCommentsLink.postIdFromLink(str);
             }
             String[] strArrSplit = str.split("/");
             return strArrSplit[strArrSplit.length - 1];

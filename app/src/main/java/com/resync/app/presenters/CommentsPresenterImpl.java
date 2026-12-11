@@ -778,15 +778,20 @@ public class CommentsPresenterImpl implements CommentsPresenter {
                                 if (view == null || activity.isFinishing() || activity.isDestroyed()) return;
                                 android.util.Log.w("ReSyncComments", reason);
                                 setLoading(false);
-                                view.showError(volleyError);
-                                StaticToast.showWithContext(context, "Native public comments: " + reason);
+                                view.showError(new com.resync.app.net.publiccomments.PublicCommentsError(
+                                        "Comments API HTTP " + status + "; " + reason));
                             }
                         });
                 this.publicCommentsReader.start();
                 return;
             }
         }
-        this.view.showError(volleyError);
+        if (status == 403 || status == 404) {
+            this.view.showError(new com.resync.app.net.publiccomments.PublicCommentsError(
+                    "Comments API HTTP " + status + (publicUrl == null ? "; invalid thread ID" : "; public reader not started")));
+        } else {
+            this.view.showError(volleyError);
+        }
     }
 
     @Override // com.resync.app.presenters.CommentsPresenter
